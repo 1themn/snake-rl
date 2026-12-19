@@ -26,28 +26,39 @@ def get_neighbors(position, blocked, grid_size=20):
     return neighbors
 
 
+def build_path(came_from, current, start):
+    path = []
+    while current != start:
+        path.append(current)
+        current = came_from[current]
+    path.reverse()
+    return path
+
+
 def bfs(start, goal, blocked, grid_size=20):
+    return queue_search(start, goal, blocked, grid_size, depth_first=False)
+
+
+def dfs(start, goal, blocked, grid_size=20):
+    return queue_search(start, goal, blocked, grid_size, depth_first=True)
+
+
+def queue_search(start, goal, blocked, grid_size, depth_first):
     queue = deque([start])
     visited = {start}
     came_from = {}
     nodes_explored = 0
 
     while queue:
-        current = queue.popleft()
+        current = queue.pop() if depth_first else queue.popleft()
         nodes_explored += 1
 
         if current == goal:
-            path = []
-
-            while current != start:
-                path.append(current)
-                current = came_from[current]
-
-            path.reverse()
-            return path, nodes_explored
+            return build_path(came_from, current, start), nodes_explored
 
         for neighbor in get_neighbors(current, blocked, grid_size):
             if neighbor not in visited:
+                # Mark it when queued so another branch cannot queue it again.
                 visited.add(neighbor)
                 came_from[neighbor] = current
                 queue.append(neighbor)
@@ -56,10 +67,23 @@ def bfs(start, goal, blocked, grid_size=20):
 
 
 def astar(start, goal, blocked, grid_size=20):
+    return priority_search(start, goal, blocked, grid_size, lambda cost, distance: cost + distance)
+
+
+def ucs(start, goal, blocked, grid_size=20):
+    return priority_search(start, goal, blocked, grid_size, lambda cost, distance: cost)
+
+
+def greedy(start, goal, blocked, grid_size=20):
+    return priority_search(start, goal, blocked, grid_size, lambda cost, distance: distance)
+
+
+def priority_search(start, goal, blocked, grid_size, priority):
     def heuristic(position):
+        # Manhattan distance is the fewest steps possible on this grid without obstacles.
         return abs(position[0] - goal[0]) + abs(position[1] - goal[1])
 
-    open_set = [(heuristic(start), start)]
+    open_set = [(0, start)]
     came_from = {}
     g_score = {start: 0}
     visited = set()
@@ -68,19 +92,13 @@ def astar(start, goal, blocked, grid_size=20):
     while open_set:
         _, current = heapq.heappop(open_set)
 
+        # A better route can add another heap entry for the same cell.
         if current in visited:
             continue
         nodes_explored += 1
 
         if current == goal:
-            path = []
-
-            while current != start:
-                path.append(current)
-                current = came_from[current]
-
-            path.reverse()
-            return path, nodes_explored
+            return build_path(came_from, current, start), nodes_explored
 
         visited.add(current)
 
@@ -91,7 +109,7 @@ def astar(start, goal, blocked, grid_size=20):
                 came_from[neighbor] = current
                 g_score[neighbor] = new_g
 
-                f_score = new_g + heuristic(neighbor)
+                f_score = priority(new_g, heuristic(neighbor))
                 heapq.heappush(open_set, (f_score, neighbor))
 
     return [], nodes_explored

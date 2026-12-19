@@ -1,11 +1,14 @@
 import pygame, sys, random
 from pygame.math import Vector2
-from pathfinding import bfs, astar
+from pathfinding import bfs, astar, dfs, ucs, greedy
 import time
 
+ALGORITHMS = {"BFS": bfs, "A*": astar, "DFS": dfs, "UCS": ucs, "Greedy": greedy}
+
 class SNAKE:
-    def __init__(self, start_pos, direction):
+    def __init__(self, start_pos, direction, green=False):
         self.direction = Vector2(direction)
+        # Store the head first and place the starting segments behind it.
         self.body = [
             Vector2(start_pos) - i * self.direction
             for i in range(3)
@@ -18,25 +21,35 @@ class SNAKE:
         self.total_nodes_explored = 0
         self.total_search_time = 0
         self.search_count = 0
-        
 
-        self.head_up = pygame.image.load('Graphics/head_up.png').convert_alpha()
-        self.head_down = pygame.image.load('Graphics/head_down.png').convert_alpha()
-        self.head_right = pygame.image.load('Graphics/head_right.png').convert_alpha()
-        self.head_left = pygame. image.load('Graphics/head_left.png').convert_alpha()
+        def load_sprite(name):
+            image = pygame.image.load(f"Graphics/{name}.png").convert_alpha()
+            if green:
+                # Swap blue and green once when loading the sprite.
+                for x in range(image.get_width()):
+                    for y in range(image.get_height()):
+                        r, g, b, a = image.get_at((x, y))
+                        if b > g and b > r:
+                            image.set_at((x, y), (r, b, g, a))
+            return image
 
-        self.tail_up = pygame.image.load('Graphics/tail_up.png').convert_alpha()
-        self.tail_down = pygame.image.load('Graphics/tail_down.png').convert_alpha()
-        self.tail_right = pygame.image.load('Graphics/tail_right.png').convert_alpha()
-        self.tail_left = pygame.image.load('Graphics/tail_left.png').convert_alpha()
+        self.head_up = load_sprite("head_up")
+        self.head_down = load_sprite("head_down")
+        self.head_right = load_sprite("head_right")
+        self.head_left = load_sprite("head_left")
 
-        self.body_vertical = pygame.image.load('Graphics/body_vertical.png').convert_alpha()
-        self.body_horizontal = pygame.image.load('Graphics/body_horizontal.png').convert_alpha()
+        self.tail_up = load_sprite("tail_up")
+        self.tail_down = load_sprite("tail_down")
+        self.tail_right = load_sprite("tail_right")
+        self.tail_left = load_sprite("tail_left")
 
-        self.body_tr = pygame.image.load('Graphics/body_tr.png').convert_alpha()
-        self.body_tl = pygame.image.load('Graphics/body_tl.png').convert_alpha()
-        self.body_br = pygame.image.load('Graphics/body_br.png').convert_alpha()
-        self.body_bl = pygame.image.load('Graphics/body_bl.png').convert_alpha()
+        self.body_vertical = load_sprite("body_vertical")
+        self.body_horizontal = load_sprite("body_horizontal")
+
+        self.body_tr = load_sprite("body_tr")
+        self.body_tl = load_sprite("body_tl")
+        self.body_br = load_sprite("body_br")
+        self.body_bl = load_sprite("body_bl")
 
     def draw_snake(self):
         self.update_head_graphics()
@@ -53,6 +66,7 @@ class SNAKE:
             elif index == len(self.body) - 1:
                 screen.blit(self.tail,block_rect)
             else:
+                # The two connecting sides tell us which straight or corner sprite to use.
                 previous_block = self.body[index+1] - block
                 next_block = self.body[index-1] - block
                 if previous_block.x == next_block.x:
@@ -70,14 +84,6 @@ class SNAKE:
                         screen.blit(self.body_br, block_rect)
                      
 
-            # else:
-            #     pygame.draw.rect(screen,(150,100,100),block_rect)
-        # for block in self.body:
-        #     x_pos = int(block.x*cell_size)
-        #     y_pos = int(block.y*cell_size)
-        #     block_rect = pygame.Rect(x_pos,y_pos,cell_size,cell_size)
-        #     pygame.draw.rect(screen,(21, 0, 208),block_rect) 
-
     def update_head_graphics(self):
         head_relation = self.body[1] - self.body[0]
         if head_relation == Vector2(1,0): self.head = self.head_left
@@ -93,6 +99,7 @@ class SNAKE:
         elif tail_relation == Vector2(0,-1): self.tail = self.tail_down 
 
     def move_snake(self):
+        # Every move adds a head. Keeping the old tail is what makes the snake grow.
         if self.new_block == True:
             body_copy = self.body[:]
             body_copy.insert(0,body_copy[0]+self.direction)
@@ -114,14 +121,9 @@ class FRUIT:
     def draw_fruit(self):
         fruit_rect = pygame.Rect(int(self.pos.x*cell_size),int(self.pos.y*cell_size),cell_size,cell_size)
         screen.blit(apple,fruit_rect)
-        # pygame.draw.rect(screen,(255, 39, 39),fruit_rect)
-    
-    # def randomize(self):
-    #     self.x = random.randint(0,cell_number-1)
-    #     self.y = random.randint(0,cell_number-1)
-    #     self.pos = Vector2(self.x,self.y)
 
     def randomize(self, snakes):
+        # Reroll until the fruit lands on a cell clear of both snakes.
         while True:
             x = random.randint(0, cell_number - 1)
             y = random.randint(0, cell_number - 1)
@@ -138,14 +140,15 @@ class FRUIT:
                 break
 
 class MAIN:
-    def __init__(self):
+    def __init__(self, algorithm1, algorithm2):
         self.paused = False
         self.game_ended = False
         self.winner = None      
-        self.algorithm1 = "BFS"
-        self.algorithm2 = "A*"
+        self.algorithm1 = algorithm1
+        self.algorithm2 = algorithm2
         self.snake = SNAKE(
             start_pos=(5, 10),
+            green=True,
             direction=(1, 0)
         )
         self.snake2 = SNAKE(
@@ -158,10 +161,12 @@ class MAIN:
         if self.game_ended:
             return
 
+        # Save the old head positions so we can detect snakes swapping cells.
         previous_head1 = self.snake.body[0].copy()
         previous_head2 = self.snake2.body[0].copy()
 
 
+        # Both snakes choose a direction from the same board before either one moves.
         self.move_ai(self.snake, self.algorithm1)
         self.move_ai(self.snake2, self.algorithm2)
 
@@ -203,7 +208,7 @@ class MAIN:
         elif snake2_lost:
             self.game_over("SNAKE 1")
         else:
-
+            # Resolve crashes before awarding points or putting down new fruit.
             self.check_collision(self.snake)
             self.check_collision(self.snake2)
 
@@ -218,6 +223,7 @@ class MAIN:
     def check_collision(self, snake):
         if self.fruit.pos == snake.body[0]:
             snake.score += 1
+            # Movement already happened this tick. Keep the tail on the next move.
             snake.add_block()
             self.fruit.randomize([self.snake, self.snake2])
 
@@ -243,6 +249,7 @@ class MAIN:
         start = (int(snake.body[0].x), int(snake.body[0].y))
         goal = (int(self.fruit.pos.x), int(self.fruit.pos.y))
 
+        # Plan around both bodies as they are now, including tails that may move.
         blocked = set()
 
         for s in [self.snake, self.snake2]:
@@ -251,15 +258,11 @@ class MAIN:
         neck = snake.body[1]
         blocked.add((int(neck.x), int(neck.y)))
         blocked.discard(start)
+        # Time the search itself, including path reconstruction.
         start_time = time.perf_counter()
 
-        if algorithm == "BFS":
-            path, nodes = bfs(start, goal, blocked, cell_number)
-        elif algorithm == "A*":
-            path, nodes = astar(start, goal, blocked, cell_number)
-        else:
-            return
-        
+        path, nodes = ALGORITHMS[algorithm](start, goal, blocked, cell_number)
+
         search_time = (time.perf_counter() - start_time) * 1000
         snake.nodes_explored = nodes
         snake.search_time = search_time
@@ -270,6 +273,7 @@ class MAIN:
         snake.search_count += 1
 
         if path:
+            # Take one step and search again next tick using the updated board.
             next_x, next_y = path[0]
 
             snake.direction = Vector2(
@@ -290,6 +294,7 @@ class MAIN:
             Vector2(1, 0)
         ]
 
+        # Try the first open direction in this order. If boxed in, keep the current heading.
         for direction in directions:
             new_pos = head + direction
             position = (int(new_pos.x), int(new_pos.y))
@@ -389,7 +394,7 @@ class MAIN:
         title = title_font.render(message, True, (255, 255, 255))
 
         score = text_font.render(
-            f"BFS: {self.snake.score}  |  A*: {self.snake2.score}",
+            f"{self.algorithm1}: {self.snake.score}  |  {self.algorithm2}: {self.snake2.score}",
             True,
             (220, 220, 220)
         )
@@ -433,15 +438,46 @@ screen = pygame.display.set_mode(
     (board_width + dashboard_width, board_height)
 )
 
-pygame.display.set_caption("Snake AI Battle - BFS vs A*")
+pygame.display.set_caption("Snake AI Battle")
 clock = pygame.time.Clock()
 apple = pygame.image.load('Graphics/apple.png').convert_alpha()
 
-main_game = MAIN()
+def new_game():
+    names = list(ALGORITHMS)
+    chosen = []
+    font = pygame.font.SysFont("Arial", 32, bold=True)
+    center = screen.get_width() // 2
+
+    while len(chosen) < 2:
+        screen.fill((30, 35, 45))
+        prompt = f"Press 1–5 to choose for Snake {len(chosen) + 1}"
+        title = font.render(prompt, True, (255, 255, 255))
+        screen.blit(title, title.get_rect(center=(center, 220)))
+
+        for i, name in enumerate(names):
+            color = (80, 220, 130) if name in chosen else (220, 220, 220)
+            label = "  (Snake 1)" if name in chosen else ""
+            text = font.render(f"{i + 1}. {name}{label}", True, color)
+            screen.blit(text, text.get_rect(center=(center, 320 + i * 60)))
+
+        pygame.display.update()
+        event = pygame.event.wait()
+        if event.type == pygame.QUIT:
+            pygame.quit()
+            sys.exit()
+        if event.type == pygame.KEYDOWN and pygame.K_1 <= event.key <= pygame.K_5:
+            name = names[event.key - pygame.K_1]
+            if name not in chosen:
+                chosen.append(name)
+
+    pygame.display.set_caption(f"Snake AI Battle - {chosen[0]} vs {chosen[1]}")
+    return MAIN(*chosen)
 
 
+main_game = new_game()
 SCREEN_UPDATE = pygame.USEREVENT
 
+# Advance the match every 150 ms while drawing up to 60 frames per second.
 pygame.time.set_timer(SCREEN_UPDATE, 150)
 
 while True:
@@ -456,7 +492,8 @@ while True:
             if event.key == pygame.K_SPACE:
                 main_game.paused = not main_game.paused
             if event.key == pygame.K_r:
-                main_game = MAIN()
+                main_game = new_game()
+            # On the next tick the AI can replace the heading set by these keys.
             if event.key == pygame.K_UP:
                 if main_game.snake.direction.y !=1:
                     main_game.snake.direction = Vector2(0,-1) 

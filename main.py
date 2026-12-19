@@ -6,7 +6,7 @@ import time
 ALGORITHMS = {"BFS": bfs, "A*": astar, "DFS": dfs, "UCS": ucs, "Greedy": greedy}
 
 class SNAKE:
-    def __init__(self, start_pos, direction, green=False):
+    def __init__(self, start_pos, direction, red=False):
         self.direction = Vector2(direction)
         # Store the head first and place the starting segments behind it.
         self.body = [
@@ -24,13 +24,13 @@ class SNAKE:
 
         def load_sprite(name):
             image = pygame.image.load(f"Graphics/{name}.png").convert_alpha()
-            if green:
-                # Swap blue and green once when loading the sprite.
+            if red:
+                # Shift blue to red once when loading the sprite.
                 for x in range(image.get_width()):
                     for y in range(image.get_height()):
                         r, g, b, a = image.get_at((x, y))
                         if b > g and b > r:
-                            image.set_at((x, y), (r, b, g, a))
+                            image.set_at((x, y), (b, r, g, a))
             return image
 
         self.head_up = load_sprite("head_up")
@@ -148,7 +148,7 @@ class MAIN:
         self.algorithm2 = algorithm2
         self.snake = SNAKE(
             start_pos=(5, 10),
-            green=True,
+            red=True,
             direction=(1, 0)
         )
         self.snake2 = SNAKE(
@@ -339,7 +339,7 @@ class MAIN:
         screen.blit(status_text, (x, 65))
 
         snakes = [
-            (self.snake, self.algorithm1, "SNAKE 1", (80, 220, 130)),
+            (self.snake, self.algorithm1, "SNAKE 1", (249, 91, 123)),
             (self.snake2, self.algorithm2, "SNAKE 2", (90, 150, 255))
         ]
 
@@ -455,7 +455,7 @@ def new_game():
         screen.blit(title, title.get_rect(center=(center, 220)))
 
         for i, name in enumerate(names):
-            color = (80, 220, 130) if name in chosen else (220, 220, 220)
+            color = (249, 91, 123) if name in chosen else (220, 220, 220)
             label = "  (Snake 1)" if name in chosen else ""
             text = font.render(f"{i + 1}. {name}{label}", True, color)
             screen.blit(text, text.get_rect(center=(center, 320 + i * 60)))

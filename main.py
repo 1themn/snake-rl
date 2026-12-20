@@ -57,9 +57,8 @@ class SNAKE:
 
         for index,block in enumerate(self.body):
             x_pos = int(block.x*cell_size)
-            y_pos = int(block.y*cell_size)    
+            y_pos = int(block.y*cell_size)
             block_rect = pygame.Rect(x_pos,y_pos,cell_size,cell_size)
-
 
             if index == 0:
                 screen.blit(self.head,block_rect)
@@ -82,7 +81,6 @@ class SNAKE:
                         screen.blit(self.body_tr, block_rect)
                     elif previous_block.x == 1 and next_block.y ==1 or previous_block.y ==1 and next_block.x == 1:
                         screen.blit(self.body_br, block_rect)
-                     
 
     def update_head_graphics(self):
         head_relation = self.body[1] - self.body[0]
@@ -90,28 +88,20 @@ class SNAKE:
         elif head_relation == Vector2(-1,0): self.head = self.head_right
         elif head_relation == Vector2(0,1): self.head = self.head_up
         elif head_relation == Vector2(0,-1): self.head = self.head_down
-    
+
     def update_tail_graphics(self):
         tail_relation = self.body[-2] - self.body[-1]
         if tail_relation == Vector2(1,0): self.tail = self.tail_left
         elif tail_relation == Vector2(-1,0): self.tail = self.tail_right
         elif tail_relation == Vector2(0,1): self.tail = self.tail_up
-        elif tail_relation == Vector2(0,-1): self.tail = self.tail_down 
+        elif tail_relation == Vector2(0,-1): self.tail = self.tail_down
 
     def move_snake(self):
-        # Every move adds a head. Keeping the old tail is what makes the snake grow.
-        if self.new_block == True:
-            body_copy = self.body[:]
-            body_copy.insert(0,body_copy[0]+self.direction)
-            self.body = body_copy[:]
+        self.body.insert(0, self.body[0] + self.direction)
+        if self.new_block:
             self.new_block = False
         else:
-            body_copy = self.body[:-1]
-            body_copy.insert(0,body_copy[0]+self.direction)
-            self.body = body_copy[:]
-
-    def add_block(self):
-        self.new_block = True
+            self.body.pop()
 
 
 class FRUIT:
@@ -143,7 +133,7 @@ class MAIN:
     def __init__(self, algorithm1, algorithm2):
         self.paused = False
         self.game_ended = False
-        self.winner = None      
+        self.winner = None
         self.algorithm1 = algorithm1
         self.algorithm2 = algorithm2
         self.snake = SNAKE(
@@ -158,26 +148,17 @@ class MAIN:
         self.fruit = FRUIT([self.snake, self.snake2])
 
     def update(self):
-        if self.game_ended:
+        if self.paused or self.game_ended:
             return
-
-        # Save the old head positions so we can detect snakes swapping cells.
-        previous_head1 = self.snake.body[0].copy()
-        previous_head2 = self.snake2.body[0].copy()
-
 
         # Both snakes choose a direction from the same board before either one moves.
         self.move_ai(self.snake, self.algorithm1)
         self.move_ai(self.snake2, self.algorithm2)
 
-
         self.snake.move_snake()
         self.snake2.move_snake()
 
-        head1 = self.snake.body[0]
-        head2 = self.snake2.body[0]
-
-
+        # Opponent bodies include the new and previous heads, covering swaps and ties.
         snake1_lost = (
             self.check_fail(self.snake)
             or self.check_opponent_collision(self.snake, self.snake2)
@@ -187,19 +168,6 @@ class MAIN:
             self.check_fail(self.snake2)
             or self.check_opponent_collision(self.snake2, self.snake)
         )
-
-
-        head_collision = head1 == head2
-
-        head_swap = (
-            head1 == previous_head2
-            and head2 == previous_head1
-        )
-
-        if head_collision or head_swap:
-            snake1_lost = True
-            snake2_lost = True
-
 
         if snake1_lost and snake2_lost:
             self.game_over("DRAW")
@@ -224,15 +192,13 @@ class MAIN:
         if self.fruit.pos == snake.body[0]:
             snake.score += 1
             # Movement already happened this tick. Keep the tail on the next move.
-            snake.add_block()
+            snake.new_block = True
             self.fruit.randomize([self.snake, self.snake2])
-
 
     def check_opponent_collision(self, snake, opponent):
         head = snake.body[0]
 
         return head in opponent.body
-
 
     def check_fail(self, snake):
         head = snake.body[0]
@@ -244,7 +210,7 @@ class MAIN:
             return True
 
         return False
-    
+
     def move_ai(self, snake, algorithm):
         start = (int(snake.body[0].x), int(snake.body[0].y))
         goal = (int(self.fruit.pos.x), int(self.fruit.pos.y))
@@ -255,8 +221,6 @@ class MAIN:
         for s in [self.snake, self.snake2]:
             for block in s.body:
                 blocked.add((int(block.x), int(block.y)))
-        neck = snake.body[1]
-        blocked.add((int(neck.x), int(neck.y)))
         blocked.discard(start)
         # Time the search itself, including path reconstruction.
         start_time = time.perf_counter()
@@ -283,7 +247,6 @@ class MAIN:
         else:
             self.safe_move(snake, blocked)
 
-
     def safe_move(self, snake, blocked):
         head = snake.body[0]
 
@@ -307,7 +270,7 @@ class MAIN:
             ):
                 snake.direction = direction
                 return
-            
+
     def draw_dashboard(self):
         x = board_width + 20
 
@@ -375,7 +338,7 @@ class MAIN:
                     stat, True, (220, 220, 220)
                 )
                 screen.blit(text, (x, y + 45 + j * 30))
-        
+
     def draw_game_over(self):
         overlay = pygame.Surface((board_width, board_height))
         overlay.set_alpha(190)
@@ -486,38 +449,12 @@ while True:
             pygame.quit()
             sys.exit()
         if event.type == SCREEN_UPDATE:
-            if not main_game.paused and not main_game.game_ended:
-                main_game.update()
+            main_game.update()
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_SPACE:
                 main_game.paused = not main_game.paused
             if event.key == pygame.K_r:
                 main_game = new_game()
-            # On the next tick the AI can replace the heading set by these keys.
-            if event.key == pygame.K_UP:
-                if main_game.snake.direction.y !=1:
-                    main_game.snake.direction = Vector2(0,-1) 
-            if event.key == pygame.K_DOWN:
-                if main_game.snake.direction.y !=-1:
-                    main_game.snake.direction = Vector2(0,1) 
-            if event.key == pygame.K_RIGHT:
-                if main_game.snake.direction.x !=-1:
-                    main_game.snake.direction = Vector2(1,0) 
-            if event.key == pygame.K_LEFT:
-                if main_game.snake.direction.x !=1:
-                    main_game.snake.direction = Vector2(-1,0) 
-            if event.key == pygame.K_w:
-                if main_game.snake2.direction.y !=1:
-                    main_game.snake2.direction = Vector2(0,-1) 
-            if event.key == pygame.K_s:
-                if main_game.snake2.direction.y !=-1:
-                    main_game.snake2.direction = Vector2(0,1) 
-            if event.key == pygame.K_d:
-                if main_game.snake2.direction.x !=-1:
-                    main_game.snake2.direction = Vector2(1,0) 
-            if event.key == pygame.K_a:
-                if main_game.snake2.direction.x !=1:
-                    main_game.snake2.direction = Vector2(-1,0) 
 
     screen.fill((191, 221, 103))
     main_game.draw_elements()
